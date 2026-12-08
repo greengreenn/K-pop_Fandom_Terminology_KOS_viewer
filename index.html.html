@@ -1,0 +1,248 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>K-pop Fandom Terminology KOS</title><style>*{box-sizing:border-box}body{margin:0;font-family:-apple-system,"Segoe UI","Apple SD Gothic Neo","Malgun Gothic",sans-serif;color:#1d2a20;background:#f6f7f4}
+.kv-head{display:flex;justify-content:space-between;gap:20px;padding:22px 28px 14px;background:#1f3d27;color:#fff}
+.kv-head h1{margin:0;font-size:26px}.kv-sub{margin:4px 0 0;opacity:.8;font-size:13px}.kv-desc{margin:8px 0 0;max-width:760px;font-size:14px;opacity:.95}
+.kv-stats{text-align:right;font-size:13px;opacity:.85;white-space:nowrap}
+.kv-bar{display:flex;gap:12px;align-items:center;padding:12px 28px;background:#fff;border-bottom:1px solid #dfe3da}
+.kv-search{flex:1;font-size:16px;padding:9px 12px;border:1px solid #c9cfc3;border-radius:6px}
+.kv-tabs button{font-size:14px;padding:8px 14px;border:1px solid #c9cfc3;background:#fff;cursor:pointer}.kv-tabs button:first-child{border-radius:6px 0 0 6px}.kv-tabs button:last-child{border-radius:0 6px 6px 0;border-left:0}.kv-tabs button.on{background:#1f3d27;color:#fff;border-color:#1f3d27}
+.kv-facets{display:flex;flex-wrap:wrap;gap:6px 14px;padding:8px 28px;font-size:13px;background:#fff;border-bottom:1px solid #dfe3da}.kv-facets label{border-left:5px solid var(--c);padding-left:6px;cursor:pointer}
+.kv-main{display:grid;grid-template-columns:1fr 340px;gap:0;height:calc(100vh - 190px);min-height:480px}
+.kv-left{overflow:auto;padding:10px 18px}.kv-detail{overflow:auto;padding:18px;background:#fff;border-left:1px solid #dfe3da}
+.kv-group h3{margin:16px 0 6px;padding-left:8px;border-left:6px solid var(--c,#999);font-size:15px}.kv-group h3 small{display:block;font-weight:normal;color:#667;font-size:12px}
+.kv-item{padding:5px 10px;border-radius:4px;cursor:pointer;font-size:14px}.kv-item:hover{background:#eef1ea}.kv-item.sel{background:#dfe9d8}
+.kv-ko{color:#3d5a45}.kv-alt{color:#8a8f86;font-size:12px}.kv-tick{color:#aab;margin-right:4px}.kv-count{color:#667;font-size:13px}
+.kv-detail h2{margin:0;border-left:6px solid var(--c);padding-left:8px}.kv-kobig{margin:4px 0 12px 14px;font-size:17px;color:#3d5a45}
+.kv-detail table{border-collapse:collapse;width:100%;font-size:13px}.kv-detail th{text-align:left;vertical-align:top;color:#667;padding:5px 8px 5px 0;width:90px;font-weight:normal}.kv-detail td{padding:5px 0;word-break:break-word}.kv-detail a{color:#2d5d8a}
+.kv-empty{color:#889}
+.kv-net{height:100%;position:relative}.kv-net svg{width:100%;height:calc(100% - 26px);background:#fff;border:1px solid #dfe3da;border-radius:6px;cursor:grab}
+.kv-hint{margin:4px 0 0;font-size:12px;color:#778}
+.kv-e{stroke:#9aa596;stroke-width:1.2}.kv-e-r{stroke-dasharray:4 4;stroke:#b5523b}.kv-e-f{stroke:#cfd6ca}.kv-e.dim{opacity:.12}
+.kv-n{cursor:pointer}.kv-n text{font-size:11px;fill:#1d2a20;paint-order:stroke;stroke:#fff;stroke-width:3px}.kv-n .kv-ft{font-size:13px;font-weight:bold}
+.kv-n.dim{opacity:.18}.kv-n.hit circle,.kv-n.sel circle{stroke:#000;stroke-width:2.5}
+@media (max-width:860px){.kv-main{grid-template-columns:1fr;height:auto}.kv-detail{border-left:0;border-top:1px solid #dfe3da}}</style></head><body><div id="app"></div><script>/* KOS viewer: term list + exploration network. No external dependencies.
+   Usage: renderKOS(data, document.getElementById('app'))
+   data = {title, description, team, version, license,
+           facets: [{id, label}],
+           concepts: [{id, en, ko, alt:[], facet, broader:[], related:[], scope, source, mapType, mapTo, isFacet}]} */
+function renderKOS(data, root) {
+  var doc = root.ownerDocument;
+  var C = {}; data.concepts.forEach(function (c) { C[c.id] = c; });
+  var narrower = {};
+  data.concepts.forEach(function (c) {
+    (c.broader || []).forEach(function (b) { if (C[b]) (narrower[b] = narrower[b] || []).push(c.id); });
+  });
+  var facetIds = data.facets.map(function (f) { return f.id; });
+  var palette = ['#2f6b3a', '#b5523b', '#2d5d8a', '#8a6d1f', '#6b3f8a', '#1f7a7a', '#8a3f5d', '#5d6b1f', '#3f4f8a', '#7a4a1f'];
+  var colorOf = {}; facetIds.forEach(function (f, i) { colorOf[f] = palette[i % palette.length]; });
+  function col(c) { return colorOf[c.facet] || '#777'; }
+  function name(c) { if (!c) return ''; return c.en && c.ko ? c.en + ' · ' + c.ko : (c.en || c.ko || c.id); }
+  function esc(s) { return String(s == null ? '' : s).replace(/[&<>"]/g, function (m) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[m]; }); }
+  function facetLabel(fid) { var f = data.facets.filter(function (x) { return x.id === fid; })[0]; return f ? f.label : (fid || 'Other'); }
+
+  root.innerHTML =
+    '<header class="kv-head"><div><h1>' + esc(data.title || 'Our KOS') + '</h1>' +
+    '<p class="kv-sub">' + esc([data.team, data.version ? 'v' + data.version : '', data.license].filter(Boolean).join(' · ')) + '</p>' +
+    (data.description ? '<p class="kv-desc">' + esc(data.description) + '</p>' : '') + '</div>' +
+    '<div class="kv-stats">' + data.concepts.filter(function (c) { return !c.isFacet; }).length + ' concepts<br>' + data.facets.length + ' facets / top classes</div></header>' +
+    '<div class="kv-bar"><input class="kv-search" type="search" placeholder="Search terms (English, 한국어, alt labels)…">' +
+    '<div class="kv-tabs"><button data-v="list" class="on">List · 목록</button><button data-v="net">Network · 네트워크</button></div></div>' +
+    '<div class="kv-facets"></div>' +
+    '<main class="kv-main"><section class="kv-left"><div class="kv-list"></div><div class="kv-net" hidden><svg></svg><p class="kv-hint">Drag to move · scroll to zoom · click a node. Solid line = broader/narrower, dashed = related.</p></div></section>' +
+    '<aside class="kv-detail"><p class="kv-empty">Select a term to see its details.<br>용어를 선택하면 상세 정보가 보입니다.</p></aside></main>';
+
+  var q = root.querySelector('.kv-search'), listEl = root.querySelector('.kv-list'), netEl = root.querySelector('.kv-net'),
+      detail = root.querySelector('.kv-detail'), facetBar = root.querySelector('.kv-facets');
+  var activeFacets = {}; facetIds.forEach(function (f) { activeFacets[f] = true; });
+  var selected = null;
+
+  facetBar.innerHTML = data.facets.map(function (f) {
+    return '<label style="--c:' + colorOf[f.id] + '"><input type="checkbox" checked data-f="' + esc(f.id) + '"> ' + esc(f.label) + '</label>';
+  }).join('');
+  facetBar.addEventListener('change', function (e) { activeFacets[e.target.getAttribute('data-f')] = e.target.checked; drawList(); drawNet(); });
+
+  function matches(c, s) {
+    if (!s) return true; s = s.toLowerCase();
+    return [c.en, c.ko, c.id, c.scope].concat(c.alt || []).some(function (x) { return x && String(x).toLowerCase().indexOf(s) >= 0; });
+  }
+  function visible(c) { return c.isFacet ? activeFacets[c.id] !== false : (!c.facet || activeFacets[c.facet] !== false); }
+
+  function drawList() {
+    var s = q.value.trim(), html = '';
+    if (s) {
+      var hits = data.concepts.filter(function (c) { return visible(c) && matches(c, s); });
+      html = '<p class="kv-count">' + hits.length + ' result(s)</p>' + hits.map(function (c) { return item(c, 0); }).join('');
+    } else {
+      data.facets.forEach(function (f) {
+        if (activeFacets[f.id] === false) return;
+        var members = data.concepts.filter(function (c) { return !c.isFacet && c.facet === f.id; });
+        var inFacet = {}; members.forEach(function (c) { inFacet[c.id] = 1; });
+        var roots = members.filter(function (c) { return !(c.broader || []).some(function (b) { return inFacet[b]; }); });
+        html += '<div class="kv-group"><h3 style="--c:' + colorOf[f.id] + '">' + esc(f.label) + (C[f.id] && C[f.id].scope ? '<small>' + esc(C[f.id].scope) + '</small>' : '') + '</h3>';
+        var seen = {};
+        function tree(c, depth) {
+          if (seen[c.id]) return ''; seen[c.id] = 1;
+          var out = item(c, depth);
+          (narrower[c.id] || []).forEach(function (n) { if (inFacet[n]) out += tree(C[n], depth + 1); });
+          return out;
+        }
+        roots.forEach(function (r) { html += tree(r, 0); });
+        html += '</div>';
+      });
+      var orphans = data.concepts.filter(function (c) { return !c.isFacet && (!c.facet || facetIds.indexOf(c.facet) < 0); });
+      if (orphans.length) html += '<div class="kv-group"><h3>Other</h3>' + orphans.map(function (c) { return item(c, 0); }).join('') + '</div>';
+    }
+    listEl.innerHTML = html || '<p class="kv-count">No terms.</p>';
+  }
+  function item(c, depth) {
+    return '<div class="kv-item' + (selected === c.id ? ' sel' : '') + '" data-id="' + esc(c.id) + '" style="padding-left:' + (10 + (depth || 0) * 18) + 'px">' +
+      (depth ? '<span class="kv-tick">└</span>' : '') + '<b>' + esc(c.en || c.ko || c.id) + '</b>' + (c.en && c.ko ? ' <span class="kv-ko">' + esc(c.ko) + '</span>' : '') +
+      ((c.alt || []).length ? ' <span class="kv-alt">(' + esc(c.alt.join('; ')) + ')</span>' : '') + '</div>';
+  }
+  listEl.addEventListener('click', function (e) { var el = e.target.closest('.kv-item'); if (el) select(el.getAttribute('data-id')); });
+
+  function link(id) { var c = C[id]; return c ? '<a href="#" data-id="' + esc(id) + '">' + esc(name(c)) + '</a>' : esc(id); }
+  function select(id) {
+    selected = id; var c = C[id]; if (!c) return;
+    var rows = [
+      ['ID', esc(c.id)],
+      ['Facet', c.isFacet ? '(facet / top class)' : esc(facetLabel(c.facet))],
+      ['Alt labels', esc((c.alt || []).join('; '))],
+      ['Broader', (c.broader || []).map(link).join(', ')],
+      ['Narrower', (narrower[c.id] || []).map(link).join(', ')],
+      ['Related', (c.related || []).map(link).join(', ')],
+      ['Scope note', esc(c.scope)],
+      ['Source', esc(c.source)],
+      ['Mapping', c.mapTo ? esc(c.mapType || 'match') + ' → <a href="' + esc(c.mapTo) + '" target="_blank" rel="noopener">' + esc(c.mapTo) + '</a>' : '']
+    ].filter(function (r) { return r[1]; });
+    detail.innerHTML = '<h2 style="--c:' + col(c) + '">' + esc(c.en || c.id) + '</h2>' + (c.ko ? '<p class="kv-kobig">' + esc(c.ko) + '</p>' : '') +
+      '<table>' + rows.map(function (r) { return '<tr><th>' + r[0] + '</th><td>' + r[1] + '</td></tr>'; }).join('') + '</table>';
+    drawList(); highlight();
+  }
+  detail.addEventListener('click', function (e) { var a = e.target.closest('a[data-id]'); if (a) { e.preventDefault(); select(a.getAttribute('data-id')); } });
+  q.addEventListener('input', function () { drawList(); highlight(); });
+
+  root.querySelector('.kv-tabs').addEventListener('click', function (e) {
+    var b = e.target.closest('button'); if (!b) return;
+    root.querySelectorAll('.kv-tabs button').forEach(function (x) { x.classList.toggle('on', x === b); });
+    var net = b.getAttribute('data-v') === 'net';
+    listEl.hidden = net; netEl.hidden = !net; if (net) drawNet();
+  });
+
+  /* ---------- network ---------- */
+  var svg = root.querySelector('.kv-net svg'), NS = 'http://www.w3.org/2000/svg';
+  var nodes = data.concepts.map(function (c, i) { var a = i * 2.399; return { id: c.id, c: c, x: Math.cos(a) * (40 + i * 6), y: Math.sin(a) * (40 + i * 6), vx: 0, vy: 0 }; });
+  var N = {}; nodes.forEach(function (n) { N[n.id] = n; });
+  var edges = [];
+  data.concepts.forEach(function (c) {
+    (c.broader || []).forEach(function (b) { if (N[b]) edges.push({ s: N[c.id], t: N[b], k: 'b' }); });
+    (c.related || []).forEach(function (r) { if (N[r] && c.id < r) edges.push({ s: N[c.id], t: N[r], k: 'r' }); });
+    if (!c.isFacet && c.facet && N[c.facet] && !(c.broader || []).some(function (b) { return C[b] && C[b].facet === c.facet; }) && (c.broader || []).indexOf(c.facet) < 0)
+      edges.push({ s: N[c.id], t: N[c.facet], k: 'f' });
+  });
+  (function layout() {
+    var n = nodes.length, k = 55, it = 600, t0 = 80;
+    for (var step = 0; step < it; step++) {
+      var temp = t0 * (1 - step / it) + 0.5;
+      nodes.forEach(function (a) { a.vx = 0; a.vy = 0; });
+      for (var i = 0; i < n; i++) for (var j = i + 1; j < n; j++) {
+        var a = nodes[i], b = nodes[j], dx = a.x - b.x, dy = a.y - b.y, d = Math.sqrt(dx * dx + dy * dy) + 0.01, f = k * k / d;
+        a.vx += dx / d * f; a.vy += dy / d * f; b.vx -= dx / d * f; b.vy -= dy / d * f;
+      }
+      edges.forEach(function (e) {
+        var dx = e.t.x - e.s.x, dy = e.t.y - e.s.y, d = Math.sqrt(dx * dx + dy * dy) + 0.01, f = d * d / k * (e.k === 'r' ? 0.4 : 1);
+        e.s.vx += dx / d * f; e.s.vy += dy / d * f; e.t.vx -= dx / d * f; e.t.vy -= dy / d * f;
+      });
+      nodes.forEach(function (a) {
+        var d0 = Math.sqrt(a.x * a.x + a.y * a.y) + 0.01; a.vx -= a.x / d0 * d0 * 0.08; a.vy -= a.y / d0 * d0 * 0.08;
+        var v = Math.sqrt(a.vx * a.vx + a.vy * a.vy) + 0.01, m = Math.min(v, temp);
+        a.x += a.vx / v * m; a.y += a.vy / v * m;
+      });
+    }
+  })();
+  var view = { x: 0, y: 0, s: 1 }, g, drag = null;
+  function drawNet() {
+    if (netEl.hidden) return;
+    while (svg.firstChild) svg.removeChild(svg.firstChild);
+    var W = svg.clientWidth || 800, H = svg.clientHeight || 560;
+    if (!view.init) {
+      var xs = nodes.map(function (n) { return n.x; }), ys = nodes.map(function (n) { return n.y; });
+      var minx = Math.min.apply(0, xs), maxx = Math.max.apply(0, xs), miny = Math.min.apply(0, ys), maxy = Math.max.apply(0, ys);
+      view.s = Math.min(W / (maxx - minx + 160), H / (maxy - miny + 120), 1.6);
+      view.x = W / 2 - (minx + maxx) / 2 * view.s; view.y = H / 2 - (miny + maxy) / 2 * view.s; view.init = true;
+    }
+    g = doc.createElementNS(NS, 'g'); svg.appendChild(g); applyView();
+    edges.forEach(function (e) {
+      if (!visible(e.s.c) || !visible(e.t.c)) return;
+      var l = doc.createElementNS(NS, 'line');
+      l.setAttribute('x1', e.s.x); l.setAttribute('y1', e.s.y); l.setAttribute('x2', e.t.x); l.setAttribute('y2', e.t.y);
+      l.setAttribute('class', 'kv-e kv-e-' + e.k); l.__e = e; g.appendChild(l);
+    });
+    nodes.forEach(function (n) {
+      if (!visible(n.c)) return;
+      var gg = doc.createElementNS(NS, 'g'); gg.setAttribute('class', 'kv-n'); gg.setAttribute('transform', 'translate(' + n.x + ',' + n.y + ')'); gg.__n = n;
+      var r = doc.createElementNS(NS, 'circle'); r.setAttribute('r', n.c.isFacet ? 11 : 6); r.setAttribute('fill', col(n.c)); gg.appendChild(r);
+      var t = doc.createElementNS(NS, 'text'); t.setAttribute('x', n.c.isFacet ? 14 : 9); t.setAttribute('y', 4); t.textContent = n.c.en || n.c.ko || n.id;
+      if (n.c.isFacet) t.setAttribute('class', 'kv-ft'); gg.appendChild(t); g.appendChild(gg);
+    });
+    highlight();
+  }
+  function applyView() { if (g) g.setAttribute('transform', 'translate(' + view.x + ',' + view.y + ') scale(' + view.s + ')'); }
+  function highlight() {
+    if (!g) return; var s = q.value.trim(), nb = {};
+    if (selected) { nb[selected] = 1; edges.forEach(function (e) { if (e.s.id === selected) nb[e.t.id] = 1; if (e.t.id === selected) nb[e.s.id] = 1; }); }
+    g.querySelectorAll('.kv-n').forEach(function (el) {
+      var n = el.__n, hit = s && matches(n.c, s);
+      el.classList.toggle('hit', !!hit); el.classList.toggle('sel', n.id === selected);
+      el.classList.toggle('dim', !!((selected && !nb[n.id]) || (s && !hit)));
+    });
+    g.querySelectorAll('.kv-e').forEach(function (el) { var e = el.__e; el.classList.toggle('dim', !!(selected && e.s.id !== selected && e.t.id !== selected)); });
+  }
+  svg.addEventListener('mousedown', function (e) {
+    var el = e.target.closest('.kv-n');
+    drag = el ? { node: el.__n, moved: false } : { pan: true, x: e.clientX, y: e.clientY, vx: view.x, vy: view.y };
+  });
+  root.ownerDocument.addEventListener('mousemove', function (e) {
+    if (!drag) return;
+    if (drag.pan) { view.x = drag.vx + e.clientX - drag.x; view.y = drag.vy + e.clientY - drag.y; applyView(); return; }
+    var rect = svg.getBoundingClientRect(); drag.moved = true;
+    drag.node.x = (e.clientX - rect.left - view.x) / view.s; drag.node.y = (e.clientY - rect.top - view.y) / view.s; drawNet();
+  });
+  root.ownerDocument.addEventListener('mouseup', function (e) {
+    if (drag && drag.node && !drag.moved) select(drag.node.id);
+    drag = null;
+  });
+  svg.addEventListener('wheel', function (e) {
+    e.preventDefault(); var rect = svg.getBoundingClientRect(), mx = e.clientX - rect.left, my = e.clientY - rect.top;
+    var f = e.deltaY < 0 ? 1.12 : 1 / 1.12; view.x = mx - (mx - view.x) * f; view.y = my - (my - view.y) * f; view.s *= f; applyView();
+  }, { passive: false });
+
+  drawList();
+}
+
+var KOS_VIEWER_CSS = [
+  '*{box-sizing:border-box}body{margin:0;font-family:-apple-system,"Segoe UI","Apple SD Gothic Neo","Malgun Gothic",sans-serif;color:#1d2a20;background:#f6f7f4}',
+  '.kv-head{display:flex;justify-content:space-between;gap:20px;padding:22px 28px 14px;background:#1f3d27;color:#fff}',
+  '.kv-head h1{margin:0;font-size:26px}.kv-sub{margin:4px 0 0;opacity:.8;font-size:13px}.kv-desc{margin:8px 0 0;max-width:760px;font-size:14px;opacity:.95}',
+  '.kv-stats{text-align:right;font-size:13px;opacity:.85;white-space:nowrap}',
+  '.kv-bar{display:flex;gap:12px;align-items:center;padding:12px 28px;background:#fff;border-bottom:1px solid #dfe3da}',
+  '.kv-search{flex:1;font-size:16px;padding:9px 12px;border:1px solid #c9cfc3;border-radius:6px}',
+  '.kv-tabs button{font-size:14px;padding:8px 14px;border:1px solid #c9cfc3;background:#fff;cursor:pointer}.kv-tabs button:first-child{border-radius:6px 0 0 6px}.kv-tabs button:last-child{border-radius:0 6px 6px 0;border-left:0}.kv-tabs button.on{background:#1f3d27;color:#fff;border-color:#1f3d27}',
+  '.kv-facets{display:flex;flex-wrap:wrap;gap:6px 14px;padding:8px 28px;font-size:13px;background:#fff;border-bottom:1px solid #dfe3da}.kv-facets label{border-left:5px solid var(--c);padding-left:6px;cursor:pointer}',
+  '.kv-main{display:grid;grid-template-columns:1fr 340px;gap:0;height:calc(100vh - 190px);min-height:480px}',
+  '.kv-left{overflow:auto;padding:10px 18px}.kv-detail{overflow:auto;padding:18px;background:#fff;border-left:1px solid #dfe3da}',
+  '.kv-group h3{margin:16px 0 6px;padding-left:8px;border-left:6px solid var(--c,#999);font-size:15px}.kv-group h3 small{display:block;font-weight:normal;color:#667;font-size:12px}',
+  '.kv-item{padding:5px 10px;border-radius:4px;cursor:pointer;font-size:14px}.kv-item:hover{background:#eef1ea}.kv-item.sel{background:#dfe9d8}',
+  '.kv-ko{color:#3d5a45}.kv-alt{color:#8a8f86;font-size:12px}.kv-tick{color:#aab;margin-right:4px}.kv-count{color:#667;font-size:13px}',
+  '.kv-detail h2{margin:0;border-left:6px solid var(--c);padding-left:8px}.kv-kobig{margin:4px 0 12px 14px;font-size:17px;color:#3d5a45}',
+  '.kv-detail table{border-collapse:collapse;width:100%;font-size:13px}.kv-detail th{text-align:left;vertical-align:top;color:#667;padding:5px 8px 5px 0;width:90px;font-weight:normal}.kv-detail td{padding:5px 0;word-break:break-word}.kv-detail a{color:#2d5d8a}',
+  '.kv-empty{color:#889}',
+  '.kv-net{height:100%;position:relative}.kv-net svg{width:100%;height:calc(100% - 26px);background:#fff;border:1px solid #dfe3da;border-radius:6px;cursor:grab}',
+  '.kv-hint{margin:4px 0 0;font-size:12px;color:#778}',
+  '.kv-e{stroke:#9aa596;stroke-width:1.2}.kv-e-r{stroke-dasharray:4 4;stroke:#b5523b}.kv-e-f{stroke:#cfd6ca}.kv-e.dim{opacity:.12}',
+  '.kv-n{cursor:pointer}.kv-n text{font-size:11px;fill:#1d2a20;paint-order:stroke;stroke:#fff;stroke-width:3px}.kv-n .kv-ft{font-size:13px;font-weight:bold}',
+  '.kv-n.dim{opacity:.18}.kv-n.hit circle,.kv-n.sel circle{stroke:#000;stroke-width:2.5}',
+  '@media (max-width:860px){.kv-main{grid-template-columns:1fr;height:auto}.kv-detail{border-left:0;border-top:1px solid #dfe3da}}'
+].join('\n');
+
+</script><script>var KOS_DATA={"title":"K-pop Fandom Terminology KOS","description":"","team":"Team 404","version":"","license":"","facets":[{"id":"F-CON","label":"Concert"},{"id":"F-GDS","label":"Goods"},{"id":"F-FAN","label":"Fan"}],"concepts":[{"id":"F-CON","en":"Concert","ko":"콘서트","alt":[],"facet":"F-CON","isFacet":true,"broader":[],"related":[],"scope":"Terms related to concert ticketing, show dates, on-site participation, and fan support.","source":"D02; D03; D05; D11; D12; D13","mapType":"","mapTo":""},{"id":"F-GDS","en":"Goods","ko":"굿즈","alt":["Merchandise","MD"],"facet":"F-GDS","isFacet":true,"broader":[],"related":[],"scope":"Terms related to merchandise item types, purchase places, item states, and fan trading actions.","source":"D02; D04; D05; D06; D07; D08; D09; D10","mapType":"","mapTo":""},{"id":"F-FAN","en":"Fan","ko":"팬","alt":[],"facet":"F-FAN","isFacet":true,"broader":[],"related":[],"scope":"Terms describing fan identity, preferences, fandom engagement status, and fan companionship.","source":"D01; D02; D11","mapType":"","mapTo":""},{"id":"CON-G1","en":"Ticketing & Show Dates","ko":"예매 및 공연 회차","alt":[],"facet":"F-CON","isFacet":false,"broader":[],"related":[],"scope":"Sub-category covering ticket booking, identity verification, and multi-day concert schedules.;\ncf. (G means Group e.g. G1 = Group 1)","source":"","mapType":"","mapTo":""},{"id":"CON-G1-01","en":"Presale","ko":"선예매","alt":["팬클럽선예매","멤버십선예매","Fanclub presale"],"facet":"F-CON","isFacet":false,"broader":[],"related":["CON-G1-02","CON-G1-03"],"scope":"Early ticket booking opportunity opened to official fanclub members before general sale.","source":"D02; D03","mapType":"","mapTo":""},{"id":"CON-G1-02","en":"Ticketing war","ko":"피켓팅","alt":["Blood ticketing"],"facet":"F-CON","isFacet":false,"broader":[],"related":["CON-G1-01"],"scope":"Fiercely competitive ticket booking process for popular concerts.","source":"D02","mapType":"","mapTo":""},{"id":"CON-G1-03","en":"Membership presale verification","ko":"멤버십 선예매 인증하기","alt":["팬클럽 사전 인증"],"facet":"F-CON","isFacet":false,"broader":[],"related":["CON-G1-01","CON-G1-04"],"scope":"Process of verifying official fanclub membership on the ticketing site prior to presale.","source":"D03","mapType":"","mapTo":""},{"id":"CON-G1-04","en":"Identity verification","ko":"본인인증","alt":["본인확인","본확"],"facet":"F-CON","isFacet":false,"broader":[],"related":["CON-G1-03"],"scope":"Process of verifying the account holder or ticket/merchandise recipient identity at the venue.","source":"D03; D05","mapType":"","mapTo":""},{"id":"CON-G1-05","en":"First concert","ko":"첫콘","alt":["첫 콘서트","Opening concert"],"facet":"F-CON","isFacet":false,"broader":[],"related":["CON-G1-06","CON-G1-07"],"scope":"The first show in a multi-day concert series or tour.","source":"D02","mapType":"","mapTo":""},{"id":"CON-G1-06","en":"Middle concert","ko":"중콘","alt":["중간 콘서트"],"facet":"F-CON","isFacet":false,"broader":[],"related":["CON-G1-05","CON-G1-07"],"scope":"Shows taking place between the first and final dates of a multi-day concert series.","source":"D02","mapType":"","mapTo":""},{"id":"CON-G1-07","en":"Final concert","ko":"막콘","alt":["마지막 콘서트","Finale concert"],"facet":"F-CON","isFacet":false,"broader":[],"related":["CON-G1-05","CON-G1-06"],"scope":"The final closing show in a multi-day concert series or tour.","source":"D02","mapType":"","mapTo":""},{"id":"CON-G2","en":"On-site Cheering & Venue Activity","ko":"현장 응원 및 공연장 활동","alt":[],"facet":"F-CON","isFacet":false,"broader":[],"related":[],"scope":"Sub-category covering fan participation, cheering practices, and on-site activities at or around the concert venue.","source":"","mapType":"","mapTo":""},{"id":"CON-G2-01","en":"Fan chant","ko":"응원법","alt":[],"facet":"F-CON","isFacet":false,"broader":[],"related":["CON-G2-02"],"scope":"Synchronized chants or member names shouted by fans during designated parts of a song.","source":"D02","mapType":"","mapTo":""},{"id":"CON-G2-02","en":"Sing-along","ko":"떼창","alt":[],"facet":"F-CON","isFacet":false,"broader":[],"related":["CON-G2-01"],"scope":"Audience singing along loudly together to the song at a concert venue.","source":"D02","mapType":"","mapTo":""},{"id":"CON-G2-03","en":"Geotdol","ko":"겉돌","alt":[],"facet":"F-CON","isFacet":false,"broader":[],"related":[],"scope":"Hanging out around a concert venue without attending the actual show to enjoy the atmosphere and fan events.","source":"D13","mapType":"","mapTo":""},{"id":"CON-G2-04","en":"Etiquette shot","ko":"예절샷","alt":[],"facet":"F-CON","isFacet":false,"broader":[],"related":["GDS-G1-03"],"scope":"Photo taken holding an idol’s photocard or merchandise alongside food, drinks, or landmarks before eating or sightseeing.","source":"D02","mapType":"","mapTo":""},{"id":"CON-G3","en":"Sharing & Fan support","ko":"나눔 및 팬 서포트","alt":[],"facet":"F-CON","isFacet":false,"broader":[],"related":[],"scope":"Sub-category covering mutual gift-giving, food support, and free fan-made item sharing around concerts.","source":"","mapType":"","mapTo":""},{"id":"CON-G3-01","en":"Freebie","ko":"나눔","alt":["무료 나눔"],"facet":"F-CON","isFacet":false,"broader":[],"related":[],"scope":"Free giveaway or sharing of self-made fan goods or snacks among fans at concert venues.","source":"D12","mapType":"","mapTo":""},{"id":"CON-G3-02","en":"Fan support","ko":"조공","alt":["support"],"facet":"F-CON","isFacet":false,"broader":[],"related":["CON-G3-03"],"scope":"Gifts, meals, or support food trucks sent by fans to idols or staff as a show of support.","source":"D11","mapType":"","mapTo":""},{"id":"CON-G3-03","en":"Reverse fan support","ko":"역조공","alt":[],"facet":"F-CON","isFacet":false,"broader":[],"related":["CON-G3-02"],"scope":"Gifts, food, or treats given by idols to fans in return for their support, often around broadcasts or concerts.","source":"D11","mapType":"","mapTo":""},{"id":"GDS-G1","en":"Item Types","ko":"상품 유형","alt":[],"facet":"F-GDS","isFacet":false,"broader":[],"related":[],"scope":"Sub-category identifying the type of merchandise or cheering item.","source":"","mapType":"","mapTo":""},{"id":"GDS-G1-01","en":"Official MD","ko":"공식 굿즈","alt":["굿즈","Merchandise","MD","official merchandise"],"facet":"F-GDS","isFacet":false,"broader":[],"related":["GDS-G2-01","GDS-G2-03","GDS-G3-01","GDS-G2-02"],"scope":"Official merchandise sold by the entertainment agency in connection with concerts or pop-ups.","source":"D02; D04; D05","mapType":"","mapTo":""},{"id":"GDS-G1-02","en":"Official light stick","ko":"공식 응원봉","alt":["응원봉","light stick"],"facet":"F-GDS","isFacet":false,"broader":["GDS-G1-01"],"related":[],"scope":"Official cheering light stick sold as concert merchandise.","source":"D04","mapType":"","mapTo":""},{"id":"GDS-G1-03","en":"Photocard","ko":"포토카드","alt":["포카","PC"],"facet":"F-GDS","isFacet":false,"broader":["GDS-G1-01"],"related":["GDS-G2-04","CON-G2-04"],"scope":"Small photo card of an artist included in albums or sold as merchandise.","source":"D02; D07","mapType":"","mapTo":""},{"id":"GDS-G1-04","en":"Photocard set","ko":"포토카드 세트","alt":["포카 세트"],"facet":"F-GDS","isFacet":false,"broader":["GDS-G1-03"],"related":[],"scope":"Bundle of photocards sold together as an official merchandise item.","source":"D04","mapType":"","mapTo":""},{"id":"GDS-G1-05","en":"Album PC","ko":"앨범 포카","alt":["album photocard"],"facet":"F-GDS","isFacet":false,"broader":["GDS-G1-03"],"related":["GDS-G1-06","GDS-G1-07","GDS-G2-04"],"scope":"Standard photocards randomly included inside retail albums.","source":"D06","mapType":"","mapTo":""},{"id":"GDS-G1-06","en":"POB","ko":"미공포","alt":["Pre-Order Benefit","미공개 포토카드"],"facet":"F-GDS","isFacet":false,"broader":["GDS-G1-03"],"related":["GDS-G1-05","GDS-G1-07"],"scope":"Exclusive bonus photocards provided for pre-ordering albums or participating in fancall events.","source":"D06; D07","mapType":"","mapTo":""},{"id":"GDS-G1-07","en":"Lucky draw","ko":"럭키드로우","alt":["럭드"],"facet":"F-GDS","isFacet":false,"broader":["GDS-G1-03"],"related":["GDS-G1-05","GDS-G1-06"],"scope":"Random draw photocard event offering exclusive photocards per album purchased after release.","source":"D08","mapType":"","mapTo":""},{"id":"GDS-G1-08","en":"Card sleeve","ko":"슬리브","alt":["sleeve"],"facet":"F-GDS","isFacet":false,"broader":["GDS-G1-03"],"related":["GDS-G1-09"],"scope":"Protective plastic cover used to store and protect photocards from damage.","source":"D09","mapType":"","mapTo":""},{"id":"GDS-G1-09","en":"Toploader decoration","ko":"탑꾸","alt":["탑로더 꾸미기"],"facet":"F-GDS","isFacet":false,"broader":["GDS-G1-03"],"related":["GDS-G1-08"],"scope":"Decorating rigid plastic card holders with stickers and charms to display photocards.","source":"D02","mapType":"","mapTo":""},{"id":"GDS-G1-10","en":"Slogan","ko":"슬로건","alt":["응원 슬로건"],"facet":"F-GDS","isFacet":false,"broader":[],"related":[],"scope":"A handheld banner or cloth cheering item bearing phrases, photos, or messages held up by fans during concerts or events.","source":"D02","mapType":"","mapTo":""},{"id":"GDS-G2","en":"Places","ko":"구매 장소 및 채널","alt":[],"facet":"F-GDS","isFacet":false,"broader":[],"related":[],"scope":"Sub-category indicating where or through which channel merchandise is purchased or picked up.","source":"","mapType":"","mapTo":""},{"id":"GDS-G2-01","en":"On-site sales","ko":"현장 판매","alt":["현장 구매"],"facet":"F-GDS","isFacet":false,"broader":[],"related":["GDS-G1-01","GDS-G2-03","GDS-G2-02"],"scope":"Purchasing official merchandise directly at the concert venue.","source":"D04; D05","mapType":"","mapTo":""},{"id":"GDS-G2-02","en":"MD booth","ko":"MD부스","alt":["merchandise booth","부스"],"facet":"F-GDS","isFacet":false,"broader":["GDS-G2-01"],"related":["GDS-G1-01","GDS-G2-01","GDS-G2-03"],"scope":"Designated booth at a concert venue where official merchandise is sold or picked up.","source":"D05","mapType":"","mapTo":""},{"id":"GDS-G2-03","en":"Weverse Shop pre-order","ko":"위버스샵 구매","alt":["사전 구매","온라인 구매","preorder"],"facet":"F-GDS","isFacet":false,"broader":[],"related":["GDS-G1-01","GDS-G2-01","GDS-G2-02","GDS-G3-01"],"scope":"Ordering official merchandise online via Weverse Shop for venue pickup or delivery.","source":"D05","mapType":"","mapTo":""},{"id":"GDS-G2-04","en":"Album unboxing","ko":"앨범깡","alt":["앨범 언박싱"],"facet":"F-GDS","isFacet":false,"broader":[],"related":["GDS-G1-03","GDS-G1-05"],"scope":"Buying and opening multiple physical albums in bulk (online or offline stores) to collect random photocards or enter fansign raffles.","source":"D02","mapType":"","mapTo":""},{"id":"GDS-G3","en":"States","ko":"상품 상태","alt":[],"facet":"F-GDS","isFacet":false,"broader":[],"related":[],"scope":"Sub-category indicating the current stock availability or physical condition of an item.","source":"","mapType":"","mapTo":""},{"id":"GDS-G3-01","en":"Sold out","ko":"품절","alt":["매진","소진"],"facet":"F-GDS","isFacet":false,"broader":[],"related":["GDS-G2-01","GDS-G2-03"],"scope":"Status when merchandise stock is completely exhausted and unavailable for purchase.","source":"D04","mapType":"","mapTo":""},{"id":"GDS-G3-02","en":"Item defect","ko":"상품 하자","alt":["하자","미세 하자","Defect"],"facet":"F-GDS","isFacet":false,"broader":[],"related":[],"scope":"Status indicating physical scratches, dents, or printing flaws on a photocard or merchandise item.","source":"D04; D06","mapType":"","mapTo":""},{"id":"GDS-G4","en":"Trading Actions","ko":"거래 방식","alt":[],"facet":"F-GDS","isFacet":false,"broader":[],"related":[],"scope":"Sub-category covering fan-to-fan buying, selling, trading, and group order actions.","source":"","mapType":"","mapTo":""},{"id":"GDS-G4-01","en":"BST","ko":"거래","alt":["Buy/Sell/Trade","Buy/Trade/Sale"],"facet":"F-GDS","isFacet":false,"broader":[],"related":["GDS-G4-06","GDS-G4-08","GDS-G4-09"],"scope":"Umbrella acronym referring to buying, selling, and trading in fan marketplaces.","source":"D10","mapType":"","mapTo":""},{"id":"GDS-G4-02","en":"Transfer","ko":"양도","alt":["WTS","Want To Sell"],"facet":"F-GDS","isFacet":false,"broader":["GDS-G4-01"],"related":["GDS-G4-05"],"scope":"Selling or passing along tickets or merchandise to another fan.","source":"D02; D06; D08","mapType":"","mapTo":""},{"id":"GDS-G4-03","en":"WTB","ko":"구매","alt":["Want To Buy"],"facet":"F-GDS","isFacet":false,"broader":["GDS-G4-01"],"related":["GDS-G4-04","GDS-G4-10"],"scope":"Acronym used in market listings to indicate looking to purchase a photocard or item.","source":"D06; D08","mapType":"","mapTo":""},{"id":"GDS-G4-04","en":"ISO","ko":"구함","alt":["In Search Of"],"facet":"F-GDS","isFacet":false,"broader":["GDS-G4-01"],"related":["GDS-G4-03"],"scope":"Acronym indicating a specific photocard or item a collector is actively looking for.","source":"D09","mapType":"","mapTo":""},{"id":"GDS-G4-05","en":"Trading","ko":"교환","alt":["WTT","Want to Trade"],"facet":"F-GDS","isFacet":false,"broader":["GDS-G4-01"],"related":[],"scope":"Exchanging photocards or merchandise directly with other fans.","source":"D02; D06; D08","mapType":"","mapTo":""},{"id":"GDS-G4-06","en":"QYOP","ko":"선제시","alt":["Quote Your Own Price"],"facet":"F-GDS","isFacet":false,"broader":["GDS-G4-01"],"related":[],"scope":"Acronym asking the buyer to suggest a price offer for a collectible item.","source":"D06","mapType":"","mapTo":""},{"id":"GDS-G4-07","en":"Exchange and cancellation","ko":"교환 및 취소","alt":["환불"],"facet":"F-GDS","isFacet":false,"broader":["GDS-G4-01"],"related":[],"scope":"Policy and procedure for exchanging or refunding defective official merchandise on-site.","source":"D04","mapType":"","mapTo":""},{"id":"GDS-G4-08","en":"Proofs","ko":"거래 인증","alt":["proof"],"facet":"F-GDS","isFacet":false,"broader":["GDS-G4-01"],"related":["GDS-G4-09"],"scope":"Photos or videos showing successful past shipments/trades to establish seller trustworthiness.","source":"D07","mapType":"","mapTo":""},{"id":"GDS-G4-09","en":"DWAYOR","ko":"거래 주의","alt":["Deal With At Your Own Risk"],"facet":"F-GDS","isFacet":false,"broader":["GDS-G4-01"],"related":["GDS-G4-08"],"scope":"Acronym used in trading communities as a caution notice, warning buyers and sellers to verify the counterparty's reliability and proceed at their own risk.","source":"D10","mapType":"","mapTo":""},{"id":"GDS-G4-10","en":"GO","ko":"공동구매","alt":["Group Order","공구"],"facet":"F-GDS","isFacet":false,"broader":[],"related":["GDS-G4-03","GDS-G4-11"],"scope":"Group order where fans purchase items together to split international shipping costs.","source":"D07","mapType":"","mapTo":""},{"id":"GDS-G4-11","en":"GOM","ko":"공구주","alt":["Group Order Manager"],"facet":"F-GDS","isFacet":false,"broader":[],"related":["GDS-G4-10"],"scope":"Person who organizes, collects payments for, and distributes a group order.","source":"D10","mapType":"","mapTo":""},{"id":"FAN-01","en":"Bias","ko":"최애","alt":[],"facet":"F-FAN","isFacet":false,"broader":[],"related":["FAN-02"],"scope":"A fan’s single favorite member within an idol group.","source":"D01","mapType":"","mapTo":""},{"id":"FAN-02","en":"Bias wrecker","ko":"차애","alt":[],"facet":"F-FAN","isFacet":false,"broader":[],"related":["FAN-01"],"scope":"A group member other than the bias who frequently draws attention and threatens to replace the current bias.","source":"D01","mapType":"","mapTo":""},{"id":"FAN-03","en":"Becoming a fan","ko":"입덕","alt":[],"facet":"F-FAN","isFacet":false,"broader":[],"related":["FAN-04","FAN-05"],"scope":"Starting to become a dedicated fan of a particular idol or group.","source":"D02","mapType":"","mapTo":""},{"id":"FAN-04","en":"Stanning hiatus","ko":"휴덕","alt":["휴식기"],"facet":"F-FAN","isFacet":false,"broader":[],"related":["FAN-03","FAN-05"],"scope":"Taking a temporary break from active fandom participation without completely leaving the fandom.","source":"D02","mapType":"","mapTo":""},{"id":"FAN-05","en":"Unstanning","ko":"탈덕","alt":[],"facet":"F-FAN","isFacet":false,"broader":[],"related":["FAN-03","FAN-04"],"scope":"Ceasing to be a fan and leaving a fandom permanently.","source":"D02","mapType":"","mapTo":""},{"id":"FAN-06","en":"Fandom buddy","ko":"덕메","alt":["덕질 메이트"],"facet":"F-FAN","isFacet":false,"broader":[],"related":[],"scope":"A fellow fan who accompanies you to concerts and shares fandom activities.","source":"D11","mapType":"","mapTo":""}],"missing":[]};renderKOS(KOS_DATA,document.getElementById("app"));</script></body></html>
